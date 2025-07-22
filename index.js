@@ -27,9 +27,24 @@ async function run() {
 
     const HBF_collection = client.db("human_blood_foundation").collection("users");
     const HBF_donor_req_collection = client.db("human_blood_foundation").collection("donor_req");
+    const blogsCollection = client.db("human_blood_foundation").collection("blogs");
 
 
     // for users 
+    app.get("/total-donors", async (req, res) => {
+      const result = await HBF_collection.find().toArray();
+      res.send(result);
+    })
+
+    app.get("/donors", async (req, res) => {
+      const { bloodGroup, districtID, upazila } = req.query;
+      const donors = await HBF_collection.find({bloodGroup, districtID, upazila, status: "active"});
+      res.send(donors);
+    });
+
+
+
+
     app.post("/users", async (req, res) => {
       const newUser = req.body;
       const result = await HBF_collection.insertOne(newUser);
@@ -40,9 +55,80 @@ async function run() {
       const result = await HBF_collection.findOne({ email: email });
       res.send(result);
     })
+    app.put("/users/:email", async (req, res) => {
+      const email = req.params.email; // ✅ Get email from params
+      const updatedData = req.body;
+
+      const filter = { email: email };
+      const options = { upsert: true };
+      const updateDoc = {
+        $set: updatedData,
+      };
+
+      try {
+        const result = await HBF_collection.updateOne(filter, updateDoc, options);
+        res.send(result);
+      } catch (error) {
+        console.error("Update failed:", error);
+        res.status(500).send({ message: "Internal Server Error" });
+      }
+    });
+
+    // Update User Status (active ↔ blocked)
+    app.patch("/update-status/:id", async (req, res) => {
+      try {
+        const id = req.params.id;
+        const { status } = req.body;
+
+        const result = await HBF_collection.updateOne(
+          { _id: new ObjectId(id) },
+          { $set: { status } }
+        );
+
+        res.send(result);
+      } catch (error) {
+        console.error("Error updating status:", error);
+        res.status(500).send({ message: "Internal Server Error" });
+      }
+    });
+
+    // Update User Role (donor → volunteer/admin)
+    app.patch("/update-role/:id", async (req, res) => {
+      try {
+        const id = req.params.id;
+        const { role } = req.body;
+
+        const result = await HBF_collection.updateOne(
+          { _id: new ObjectId(id) },
+          { $set: { role } }
+        );
+
+        res.send(result);
+      } catch (error) {
+        console.error("Error updating role:", error);
+        res.status(500).send({ message: "Internal Server Error" });
+      }
+    });
+
+
+
+
+
+
+
+
+
+
+
+
 
 
     // for donor 
+    app.get("/total-blood-req", async (req, res) => {
+      const result = await HBF_donor_req_collection.find().toArray();
+      res.send(result);
+    })
+
     app.get("/donation-requests/up/:id", async (req, res) => {
       const id = req.params.id;
       // console.log(id)
@@ -78,25 +164,83 @@ async function run() {
       res.send(result);
     });
 
+    app.delete("/donation-requests-delete/:id", async (req, res) => {
+      const id = req.params.id;
+      const query = { _id: new ObjectId(id) };
+      const result = await HBF_donor_req_collection.deleteOne(query);
+      res.send(result);
+    })
+
+    app.patch("/donation-requests-status/:id", async (req, res) => {
+      const id = req.params.id;
+      const { status } = req.body;
+
+      const result = await HBF_donor_req_collection.updateOne(
+        { _id: new ObjectId(id) },
+        { $set: { status } }
+      );
+
+      res.send(result);
+    });
 
 
-    app.put("/users/:email", async (req, res) => {
-      const email = req.params.email; // ✅ Get email from params
+
+    // for blogs 
+
+    // Create Blog (POST /blogs)
+    app.post("/blogs", async (req, res) => {
+      try {
+        const blog = req.body;
+        blog.status = "draft"; // ensure default status is draft
+        blog.createdAt = new Date();
+
+        const result = await blogsCollection.insertOne(blog);
+        res.status(201).send(result);
+      } catch (err) {
+        res.status(500).send({ error: "Failed to create blog" });
+      }
+    });
+
+    // Get All Blogs (GET /blogs?status=draft/published)
+    app.get("/blogs", async (req, res) => {
+      const { status } = req.query;
+      const query = status ? { status } : {};
+      const blogs = await blogsCollection.find(query).sort({ createdAt: -1 }).toArray();
+      res.send(blogs);
+    });
+
+    // Publish/Unpublish Blog (PATCH /blogs/:id/status)
+    app.patch("/blogs/:id/status", async (req, res) => {
+      const { id } = req.params;
+      const { status } = req.body;
+
+      const result = await blogsCollection.updateOne(
+        { _id: new ObjectId(id) },
+        { $set: { status } }
+      );
+
+      res.send(result);
+    });
+
+    // Delete Blog (DELETE /blogs/:id)
+    app.delete("/blogs/:id", async (req, res) => {
+      const { id } = req.params;
+
+      const result = await blogsCollection.deleteOne({ _id: new ObjectId(id) });
+      res.send(result);
+    });
+
+    // Optional: Update Blog (PUT /blogs/:id)
+    app.put("/blogs/:id", async (req, res) => {
+      const { id } = req.params;
       const updatedData = req.body;
 
-      const filter = { email: email };
-      const options = { upsert: true };
-      const updateDoc = {
-        $set: updatedData,
-      };
+      const result = await blogsCollection.updateOne(
+        { _id: new ObjectId(id) },
+        { $set: updatedData }
+      );
 
-      try {
-        const result = await HBF_collection.updateOne(filter, updateDoc, options);
-        res.send(result);
-      } catch (error) {
-        console.error("Update failed:", error);
-        res.status(500).send({ message: "Internal Server Error" });
-      }
+      res.send(result);
     });
 
 

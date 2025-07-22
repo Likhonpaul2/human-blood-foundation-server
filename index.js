@@ -38,9 +38,21 @@ async function run() {
 
     app.get("/donors", async (req, res) => {
       const { bloodGroup, districtID, upazila } = req.query;
-      const donors = await HBF_collection.find({bloodGroup, districtID, upazila, status: "active"});
+
+      const query = {
+        bloodGroup: String(bloodGroup),
+        districtID: String(districtID),
+        upazila: String(upazila),
+        status: "active"
+      };
+
+      const donors = await HBF_collection.find(query).toArray();
       res.send(donors);
+      console.log(donors)
     });
+
+
+
 
 
 
@@ -124,8 +136,55 @@ async function run() {
 
 
     // for donor 
+
+    // PATCH /donation-requests/:id/donate
+    app.patch("/donation-requests/donate/:id", async (req, res) => {
+      try {
+        const { id } = req.params;
+        const { donorName, donorEmail } = req.body;
+
+        const filter = { _id: new ObjectId(id) };
+        const updateDoc = {
+          $set: {
+            status: "inprogress",
+            donorName,
+            donorEmail,
+          },
+        };
+
+        const result = await HBF_donor_req_collection.updateOne(filter, updateDoc);
+
+        res.send(result); // result.modifiedCount will be 1 if update successful
+      } catch (error) {
+        console.error("Error confirming donation:", error);
+        res.status(500).send({ error: "Internal Server Error" });
+      }
+    });
+
+    // GET /donation-requests?status=pending
+    app.get("/donation-requests", async (req, res) => {
+      try {
+        const { status } = req.query;
+
+        // Optional: only fetch 'pending' if provided in query
+        const query = status ? { status } : {};
+
+        const donationRequests = await HBF_donor_req_collection.find(query).toArray();
+
+        res.send(donationRequests);
+      } catch (error) {
+        console.error("Failed to fetch donation requests:", error);
+        res.status(500).send({ error: "Internal Server Error" });
+      }
+    });
+
     app.get("/total-blood-req", async (req, res) => {
       const result = await HBF_donor_req_collection.find().toArray();
+      res.send(result);
+    })
+    app.get("/donation-requests/:id", async (req, res) => {
+      const id = req.params.id;
+      const result = await HBF_donor_req_collection.findOne({ _id: new ObjectId(id) });
       res.send(result);
     })
 

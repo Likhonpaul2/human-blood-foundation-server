@@ -246,6 +246,29 @@ async function run() {
 
     // for blogs 
 
+    // Get all published blogs (optional search by title query)
+    app.get("/api/blogs", async (req, res) => {
+      try {
+        // Get status from query param, default to "published"
+        const status = req.query.status || "published";
+
+        const blogs = await blogsCollection.find({ status: status }).toArray();
+
+        res.send(blogs);
+      } catch (error) {
+        res.status(500).json({ error: "Server error" });
+      }
+    });
+
+    app.get("/api/blogs/:id", async (req, res) => {
+      const id = req.params.id;
+      const result = await blogsCollection.findOne({ _id: new ObjectId(id) });
+      res.send(result);
+      console.log(result)
+    })
+
+
+
     // Create Blog (POST /blogs)
     app.post("/blogs", async (req, res) => {
       try {

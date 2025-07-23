@@ -1,9 +1,14 @@
 const express = require('express')
 const app = express()
 const cors = require('cors')
+require('dotenv').config();
+
+const stripe = require('stripe')(process.env.STRIPE_SK_KEY);
+
 const port = process.env.PORT || 3000
 const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
-require('dotenv').config();
+
+
 
 // middlewere 
 app.use(cors());
@@ -28,6 +33,7 @@ async function run() {
     const HBF_collection = client.db("human_blood_foundation").collection("users");
     const HBF_donor_req_collection = client.db("human_blood_foundation").collection("donor_req");
     const blogsCollection = client.db("human_blood_foundation").collection("blogs");
+    const payment_Collection = client.db("human_blood_foundation").collection("payment");
 
 
     // for users 
@@ -48,13 +54,8 @@ async function run() {
 
       const donors = await HBF_collection.find(query).toArray();
       res.send(donors);
-      console.log(donors)
+      // console.log(donors)
     });
-
-
-
-
-
 
 
     app.post("/users", async (req, res) => {
@@ -186,6 +187,7 @@ async function run() {
       const id = req.params.id;
       const result = await HBF_donor_req_collection.findOne({ _id: new ObjectId(id) });
       res.send(result);
+      
     })
 
     app.get("/donation-requests/up/:id", async (req, res) => {
@@ -194,7 +196,7 @@ async function run() {
       const result = await HBF_donor_req_collection.findOne({ _id: new ObjectId(id) });
       res.send(result);
     })
-    app.get("/donation-requests/:email", async (req, res) => {
+    app.get("/donation-requests/email/:email", async (req, res) => {
       const email = req.params.email;
       const result = await HBF_donor_req_collection.find({ requesterEmail: email }).toArray();
       res.send(result);
@@ -264,7 +266,7 @@ async function run() {
       const id = req.params.id;
       const result = await blogsCollection.findOne({ _id: new ObjectId(id) });
       res.send(result);
-      console.log(result)
+      // console.log(result)
     })
 
 
@@ -329,98 +331,127 @@ async function run() {
 
 
 
+    // for payment 
+    // app.post("/payment", async (req, res) => {
 
-    // cart product 
-    // app.get("/cart", async (req, res) => {
-    //   const result = await b2b_cart_collection.find().toArray();
-    //   res.send(result);
-    // })
-    // app.get("/cart/email/:email", async (req, res) => {
-    //   const email = req.params.email;
-    //   const result = await b2b_cart_collection.find({ buyerEmail: email }).toArray();
-    //   res.send(result);
-    // })
-    // app.post("/add-product-cart", async (req, res) => {
-    //   const newProduct = req.body;
-    //   const result = await b2b_cart_collection.insertOne(newProduct);
-    //   res.send(result);
-    // })
+    //   const paymentIntent = await stripe.paymentIntents.create({
+    //     amount: 2000,
+    //     currency: 'usd',
+    //     automatic_payment_methods: {
+    //       enabled: true,
+    //     },
+    //   });
 
-    // app.delete("/cart/delete/:id",async(req,res)=>{
-    //   const id = req.params.id;
-    //   const query = { _id: new ObjectId(id) };
-    //   const result = await b2b_cart_collection.deleteOne(query);
+
+
+
+    //   const newUser = req.body;
+    //   const result = await HBF_collection.insertOne(newUser);
     //   res.send(result);
     // })
 
 
+    // POST /payment
+    app.post("/payment", async (req, res) => {
+      const { amount, userName, userEmail } = req.body;
 
-    // // all product 
+      if (!amount || !userEmail || !userName) {
+        return res.status(400).json({ error: "Missing required fields" });
+      }
 
-    // app.get("/all-products", async (req, res) => {
-    //   const result = await b2b_collection.find().toArray();
-    //   res.send(result);
-    // })
+      try {
+        // Step 1: Create PaymentIntent
+        const paymentIntent = await stripe.paymentIntents.create({
+          amount: parseInt(amount * 100), // amount in cents
+          currency: "usd",
+          automatic_payment_methods: { enabled: true },
+        });
 
-    // app.get("/all-products/:id", async (req, res) => {
-    //   const id = req.params.id;
-    //   const result = await b2b_collection.findOne({ _id: new ObjectId(id) });
-    //   res.send(result);
-    // })
+        // Step 2: Optionally store donation details now or after confirmation
+        const donationData = {
+          userName,
+          userEmail,
+          amount: Number(amount),
+          date: new Date(),
+          paymentIntentId: paymentIntent.id,
+          // status: "pending", // Optional: you can update to 'completed' after webhook
+        };
 
+        // const result = await payment_Collection.insertOne(donationData);
 
-    // app.get("/all-products/email/:email", async (req, res) => {
-    //   const email = req.params.email;
-    //   const result = await b2b_collection.find({ user_email: email }).toArray();
-    //   res.send(result);
-    // });
+        // Step 3: Return client secret
+        res.send({ clientSecret: paymentIntent.client_secret });
+        // console.log(paymentIntent.client_secret)
 
-    // app.get("/product-categorize/:categorize", async (req, res) => {
-    //   const categorize = req.params.categorize;
-    //   const result = await b2b_collection.find({ category: categorize }).toArray();
-    //   res.send(result);
-    // });
-
-    // app.post("/add-product", async (req, res) => {
-    //   const newProduct = req.body;
-    //   const result = await b2b_collection.insertOne(newProduct);
-    //   res.send(result);
-    // })
-
-    // app.put("/update-product/:id", async (req, res) => {
-    //   const id = req.params.id;
-    //   const filter = { _id: new ObjectId(id) };
-    //   const options = { upsert: true };
-    //   const updatedGroup = req.body;
-    //   const updatedDoc = {
-    //     $set: updatedGroup
-    //   };
-    //   const result = await b2b_collection.updateOne(filter, updatedDoc, options);
-    //   res.send(result);
-    // })
-
-    // app.delete("/my-product/delete/:id", async (req, res) => {
-    //   const id = req.params.id;
-    //   const query = { _id: new ObjectId(id) };
-    //   const result = await b2b_collection.deleteOne(query);
-    //   res.send(result);
-    // })
-
-    // // Update only the main_quantity field of a product by id
-    // app.patch("/update-main-quantity/:id", async (req, res) => {
-    //   const id = req.params.id;
-    //   const { main_quantity } = req.body;
-    //   console.log(main_quantity);
-    //   // if (typeof main_quantity === "undefined") {
-    //   // return res.status(400).send({ error: "main_quantity is required" });
-    //   // }
-    //   const filter = { _id: new ObjectId(id) };
-    //   const updateDoc = { $set: { main_quantity } };
-    //   const result = await b2b_collection.updateOne(filter, updateDoc);
-    //   res.send(result);
-    // });
+      } catch (err) {
+        console.error("Payment error:", err.message);
+        res.status(500).json({ error: err.message });
+      }
+    });
 
 
+
+    app.post("/payment/history", async (req, res) => {
+      const { amount, userName, userEmail } = req.body;
+
+      if (!amount || !userEmail || !userName) {
+        return res.status(400).json({ error: "Missing required fields" });
+      }
+
+      try {
+        // Step 1: Create PaymentIntent
+        const paymentIntent = await stripe.paymentIntents.create({
+          amount: parseInt(amount * 100), // amount in cents
+          currency: "usd",
+          automatic_payment_methods: { enabled: true },
+        });
+
+        // Step 2: Optionally store donation details now or after confirmation
+        const donationData = {
+          userName,
+          userEmail,
+          amount: Number(amount),
+          date: new Date(),
+          paymentIntentId: paymentIntent.id,
+          // status: "pending", // Optional: you can update to 'completed' after webhook
+        };
+
+        const result = await payment_Collection.insertOne(donationData);
+
+        // Step 3: Return client secret
+        res.send({
+          // clientSecret: paymentIntent.client_secret,
+          insertResult: result,
+        });
+      } catch (err) {
+        console.error("Payment error:", err.message);
+        res.status(500).json({ error: err.message });
+      }
+    });
+
+
+
+
+    // Inside your Express setup
+    app.get('/payment/total-funds', async (req, res) => {
+      try {
+        const result = await payment_Collection.aggregate([
+          {
+            $group: {
+              _id: null,
+              amount: { $sum: "$amount" }
+            }
+          }
+        ]).toArray();
+
+        const totalAmount = result[0]?.amount || 0;
+        res.send({ totalAmount });
+        // console.log(totalAmount)
+      } catch (err) {
+        console.error("Error fetching total funds:", err);
+        res.status(500).send({ error: "Failed to calculate total funds." });
+      }
+    });
 
 
 
@@ -429,7 +460,7 @@ async function run() {
 
     // Send a ping to confirm a successful connection
     // await client.db("admin").command({ ping: 1 });
-    console.log("Pinged your deployment. You successfully connected to MongoDB!");
+    // console.log("Pinged your deployment. You successfully connected to MongoDB!");
   } finally {
     // Ensures that the client will close when you finish/error
     // await client.close();
